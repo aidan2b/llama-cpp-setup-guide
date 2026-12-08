@@ -1,0 +1,34 @@
+# Example systemd user unit for an embedding server (small model, CPU-only).
+# Useful alongside a chat model: many tools want a separate /v1/embeddings
+# endpoint. A 0.6B Q8_0 embedding model is ~0.6 GB and runs fine on CPU.
+#
+# Copy to ~/.config/systemd/user/llama-embed.service and adjust:
+
+[Unit]
+Description=llama-server (embeddings, CPU-only)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/llama.cpp/build/bin/llama-server \
+  -m %h/models/my-embedding-model.gguf \
+  --embedding \
+  --pooling last \
+  -ngl 0 \
+  -c 32768 \
+  -b 2048 \
+  -t 4 \
+  -np 1 \
+  --alias my-embeddings \
+  --host 127.0.0.1 \
+  --port 8081
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+
+# Sanity check:
+#   curl -s http://127.0.0.1:8081/v1/embeddings \
+#     -H "Content-Type: application/json" \
+#     -d '{"input": "hello", "model": "my-embeddings"}' | head -c 200

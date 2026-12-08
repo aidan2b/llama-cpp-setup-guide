@@ -1,0 +1,51 @@
+# Example systemd user unit for llama-server (MoE hybrid GPU/CPU layout).
+# Copy to ~/.config/systemd/user/llama-server.service, adjust model path and
+# --n-cpu-moe, then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now llama-server
+#
+# The values below come from a real 16 GB VRAM / 64 GB RAM workstation
+# serving a 35B-A3B MoE at 262K context. Tune --n-cpu-moe for your machine
+# (see README section 4).
+
+[Unit]
+Description=llama-server (local OpenAI-compatible API)
+After=network-online.target
+
+[Service]
+Type=simple
+# Only needed if your build links against a non-standard CUDA/ROCm location;
+# check `ldd <llama-server>` for "not found" entries.
+#Environment=LD_LIBRARY_PATH=%h/llama.cpp/build/bin:/opt/cuda/lib64
+ExecStart=%h/llama.cpp/build/bin/llama-server \
+  -m %h/models/my-model.gguf \
+  -ngl 99 \
+  --n-cpu-moe 39 \
+  -c 262144 \
+  -fa on \
+  --jinja \
+  -np 1 \
+  --cache-type-k q8_0 \
+  --cache-type-v q8_0 \
+  -b 2048 \
+  -ub 1024 \
+  --temp 0.7 \
+  --top-p 0.95 \
+  --top-k 0 \
+  --min-p 0.08 \
+  --alias my-model \
+  --host 127.0.0.1 \
+  --port 8080
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
+
+# Notes:
+# - Dense model? Drop --n-cpu-moe entirely.
+# - Don't want VRAM occupied at every login? Omit `enable` and start on demand.
+# - Optional speedups for models with an MTP draft head (see README section 4):
+#   --spec-type draft-mtp --spec-draft-n-max 2 \
+#   --spec-draft-type-k q8_0 --spec-draft-type-v q8_0 --spec-draft-n-ubatch 512
